@@ -7,45 +7,59 @@ This repo is the **agent-facing layer**. It exposes MCP tools that consume the R
 backend's REST API over HTTP. See the backend's `ARCHITECTURE.md` for the full
 two-repository design.
 
-> **Project status: early-stage scaffold.** A minimal MCP server with a single tool
-> is in place; the multi-agent orchestration is still to be built. Capabilities are
-> tagged **✅ Implemented** or **🚧 Planned** so the docs match the code.
+> **Project status: functional.** The MCP server exposes a multi-agent research
+> workflow over the RAG backend. It is **offline-safe**: the agents use a real LLM
+> when Ollama/OpenAI is configured, otherwise deterministic fallbacks. The graph is
+> served on the FastMCP **http** transport at `http://<host>:<port>/mcp`.
 
-## Features
+## Features (all ✅ Implemented)
 
-**✅ Implemented**
-- MCP server (FastMCP)
-- `query_rag` tool — forwards a query to the RAG backend's `POST /api/v1/query`
-  and returns the result
+- **MCP server** (FastMCP, http transport)
+- **Multi-agent orchestration** with LangGraph — a **Researcher → Critic → Synthesizer**
+  graph, bounded by `MAX_RESEARCH_LOOPS` (the Critic can broaden the query and retry)
+- **Background task monitoring** — submit long research jobs and poll their status
+- Structured error handling when the backend is unreachable (no hangs/crashes)
 
-**🚧 Planned**
-- Multi-agent orchestration using LangGraph
-- Agentic workflows (Researcher, Critic, Synthesizer)
-- Dedicated hybrid Vector + Graph RAG tool
-- Background task monitoring
+### MCP tools
 
-> **Note:** the `query_rag` tool depends on `POST /api/v1/query` in the RAG backend,
-> which is itself still 🚧 planned. Until that endpoint exists, the tool has nothing
-> to call.
+| Tool | Description |
+|---|---|
+| `query_rag(query, limit)` | Direct proxy to the backend `POST /api/v1/query` (fast single retrieval) |
+| `research(question)` | Full Researcher→Critic→Synthesizer workflow; returns `{answer, sources, critique, steps, loops}` |
+| `submit_research(question)` | Start a background research job; returns a `task_id` |
+| `get_research_status(task_id)` | Poll a background job; includes `result` when completed |
 
 ## Prerequisites
 
-- The RAG backend running and reachable at `RAG_BACKEND_URL` (default
-  `http://localhost:8000`).
+- The RAG backend ([`ai-research-qa-system-RAG`](../ai-research-qa-system-RAG)) running
+  and reachable at `RAG_BACKEND_URL` (default `http://localhost:8000`).
 
 ## Quick Start
 
 ```bash
 uv sync
 cp .env.example .env
-uv run -m src.mcp_rag.main
+uv run -m src.mcp_rag.main          # serves MCP on http://0.0.0.0:8001/mcp
 ```
 
-The MCP server listens on `MCP_HOST:MCP_PORT` (default `0.0.0.0:8001`).
+Call it with any MCP client, e.g. FastMCP's:
+
+```python
+import asyncio
+from fastmcp import Client
+
+async def main():
+    async with Client("http://localhost:8001/mcp") as c:
+        print([t.name for t in await c.list_tools()])
+        print(await c.call_tool("research", {"question": "How does hybrid retrieval work?"}))
+
+asyncio.run(main())
+```
 
 ## Tech Stack
 
-- **MCP**: FastMCP
-- **Agents (planned)**: LangGraph
+- **MCP**: FastMCP (http transport)
+- **Agents**: LangGraph (`Researcher/Critic/Synthesizer`)
+- **LLM**: Ollama / OpenAI when configured, deterministic offline fallback otherwise
 - **HTTP client**: httpx
 - **Dependency management**: uv
