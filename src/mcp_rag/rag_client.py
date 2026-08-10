@@ -49,7 +49,7 @@ async def query_rag(query: str, limit: int = 10) -> dict[str, Any]:
     except httpx.RequestError as exc:
         logger.warning("rag_query_request_error", error=str(exc))
         return _error("Could not reach the RAG backend", detail=str(exc))
-    except Exception as exc:  # noqa: BLE001 - defensive; never propagate
+    except Exception as exc:
         logger.warning("rag_query_unexpected_error", error=str(exc))
         return _error("Unexpected error querying the RAG backend", detail=str(exc))
 
@@ -70,6 +70,6 @@ async def health() -> dict[str, Any]:
                         return {"healthy": True, "status_code": response.status_code, "path": path}
                 except httpx.RequestError:
                     continue
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         return {"healthy": False, "detail": str(exc)}
     return {"healthy": False, "detail": "no health endpoint responded"}

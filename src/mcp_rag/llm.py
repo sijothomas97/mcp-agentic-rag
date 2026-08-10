@@ -42,7 +42,7 @@ def _try_ollama() -> Any | None:
             base_url=settings.ollama_base_url,
             temperature=0.0,
         )
-    except Exception as exc:  # noqa: BLE001 - never let LLM setup crash us
+    except Exception as exc:
         logger.debug("ollama_unavailable", error=str(exc))
         return None
 
@@ -57,7 +57,7 @@ def _try_openai() -> Any | None:
             api_key=settings.openai_api_key,
             temperature=0.0,
         )
-    except Exception as exc:  # noqa: BLE001 - never let LLM setup crash us
+    except Exception as exc:
         logger.debug("openai_unavailable", error=str(exc))
         return None
 

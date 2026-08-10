@@ -1,21 +1,65 @@
 [project]
 name = "mcp-agentic-rag"
 version = "0.1.0"
-description = "Add your description here"
+description = "FastMCP server exposing a LangGraph Researcher->Critic->Synthesizer agentic RAG workflow"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "fastapi>=0.141.1",
     "fastmcp>=3.2.4",
-    "firecrawl-py>=4.26.0",
-    "langchain>=1.3.0",
+    "httpx>=0.27",
     "langchain-community>=0.4.1",
-    "langchain-qdrant>=1.1.0",
     "langgraph>=1.2.0",
     "pydantic>=2.13.4",
     "pydantic-settings>=2.14.1",
     "python-dotenv>=1.2.2",
-    "qdrant-client>=1.18.0",
     "redis>=7.4.0",
-    "sentence-transformers>=5.5.0",
     "structlog>=26.1.0",
+    "uvicorn[standard]>=0.47.0",
 ]
+
+[dependency-groups]
+dev = [
+    "fakeredis>=2.37.0",
+    "httpx-sse>=0.4.3",
+    "mypy>=1.14",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.25",
+    "respx>=0.22",
+    "ruff>=0.9",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/mcp_rag"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["SIM105"]
+
+[tool.mypy]
+python_version = "3.11"
+packages = ["mcp_rag"]
+mypy_path = "src"
+strict = false
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+check_untyped_defs = true
+
+[[tool.mypy.overrides]]
+module = ["langchain_community.*", "langgraph.*", "langchain_core.*"]
+ignore_missing_imports = true
