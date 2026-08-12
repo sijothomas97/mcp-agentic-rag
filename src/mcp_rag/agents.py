@@ -90,8 +90,7 @@ def _critique_stub(
             True,
         )
     return (
-        f"Retrieved {len(sources)} source(s) with top score {top:.2f}; "
-        "context appears sufficient.",
+        f"Retrieved {len(sources)} source(s) with top score {top:.2f}; context appears sufficient.",
         False,
     )
 
@@ -114,15 +113,13 @@ async def _critique_llm(
                 "or 'NEEDS_MORE: no'."
             )
         )
-        human = HumanMessage(
-            content=f"Question: {question}\n\nContext:\n{context or '(none)'}"
-        )
+        human = HumanMessage(content=f"Question: {question}\n\nContext:\n{context or '(none)'}")
         response = await model.ainvoke([system, human])
         text = getattr(response, "content", str(response)).strip()
         needs_more = "needs_more: yes" in text.lower()
         critique = text.splitlines()[0].strip() if text else "LLM critique unavailable."
         return (critique, needs_more)
-    except Exception as exc:  # noqa: BLE001 - fall back to stub
+    except Exception as exc:
         logger.debug("critic_llm_failed", error=str(exc))
         return None
 
@@ -153,9 +150,7 @@ def broaden_query(question: str, previous: list[str]) -> str:
 # --------------------------------------------------------------------------- #
 # SYNTHESIZER
 # --------------------------------------------------------------------------- #
-def _synthesize_stub(
-    question: str, sources: list[dict[str, Any]], backend_answer: str
-) -> str:
+def _synthesize_stub(question: str, sources: list[dict[str, Any]], backend_answer: str) -> str:
     """Deterministic templated answer with [Source: title] citations."""
     if backend_answer.strip():
         return backend_answer.strip()
@@ -178,16 +173,13 @@ def _synthesize_stub(
     return "\n\n".join(parts)
 
 
-async def _synthesize_llm(
-    model: Any, question: str, sources: list[dict[str, Any]]
-) -> str | None:
+async def _synthesize_llm(model: Any, question: str, sources: list[dict[str, Any]]) -> str | None:
     """Real LLM synthesis. Returns None on failure so caller can fall back."""
     try:
         from langchain_core.messages import HumanMessage, SystemMessage
 
         context = "\n\n".join(
-            f"[Source: {source_title(s)}]\n{(s.get('content') or '')[:800]}"
-            for s in sources[:5]
+            f"[Source: {source_title(s)}]\n{(s.get('content') or '')[:800]}" for s in sources[:5]
         )
         system = SystemMessage(
             content=(
@@ -196,20 +188,16 @@ async def _synthesize_llm(
                 "If the context is insufficient, say so."
             )
         )
-        human = HumanMessage(
-            content=f"Question: {question}\n\nContext:\n{context or '(none)'}"
-        )
+        human = HumanMessage(content=f"Question: {question}\n\nContext:\n{context or '(none)'}")
         response = await model.ainvoke([system, human])
         text = getattr(response, "content", str(response)).strip()
         return text or None
-    except Exception as exc:  # noqa: BLE001 - fall back to stub
+    except Exception as exc:
         logger.debug("synthesizer_llm_failed", error=str(exc))
         return None
 
 
-async def synthesize(
-    question: str, sources: list[dict[str, Any]], backend_answer: str
-) -> str:
+async def synthesize(question: str, sources: list[dict[str, Any]], backend_answer: str) -> str:
     """Compose the final answer from the retrieved sources."""
     model = get_chat_model()
     if model is not None and sources:
@@ -220,10 +208,10 @@ async def synthesize(
 
 
 __all__ = [
-    "research_node",
-    "critique",
     "broaden_query",
-    "synthesize",
-    "source_title",
+    "critique",
+    "research_node",
     "settings",
+    "source_title",
+    "synthesize",
 ]

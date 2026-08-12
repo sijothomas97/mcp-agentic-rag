@@ -23,17 +23,17 @@ logger = structlog.get_logger(__name__)
 class ResearchState(TypedDict, total=False):
     """Typed state threaded through the graph."""
 
-    question: str            # the original user question
-    sub_queries: list[str]   # every query actually issued to the backend
+    question: str  # the original user question
+    sub_queries: list[str]  # every query actually issued to the backend
     sources: list[dict[str, Any]]  # best set of retrieved sources so far
-    backend_answer: str      # backend-provided answer for the latest retrieval
-    critiques: list[str]     # one critique string per loop
-    needs_more: bool         # critic's latest verdict
-    low_confidence: bool     # backend low-confidence flag for latest retrieval
-    loop_count: int          # number of research loops completed
-    error: str | None        # last backend error, if any
-    answer: str              # final synthesized answer
-    steps: list[str]         # human-readable trace of what happened
+    backend_answer: str  # backend-provided answer for the latest retrieval
+    critiques: list[str]  # one critique string per loop
+    needs_more: bool  # critic's latest verdict
+    low_confidence: bool  # backend low-confidence flag for latest retrieval
+    loop_count: int  # number of research loops completed
+    error: str | None  # last backend error, if any
+    answer: str  # final synthesized answer
+    steps: list[str]  # human-readable trace of what happened
 
 
 # --------------------------------------------------------------------------- #
@@ -135,15 +135,14 @@ def build_graph():
 # Compile once at import (pure, no network).
 _GRAPH = build_graph()
 
+# Node names in this graph that represent a meaningful "step" to report on
+# (excludes internal LangGraph/routing-function bookkeeping nodes).
+NODE_NAMES = ("researcher", "critic", "synthesizer")
 
-async def run_research(question: str) -> dict[str, Any]:
-    """Run the full multi-agent research workflow for ``question``.
 
-    Returns ``{answer, sources, critique, steps, loops, error}``. Always returns
-    a real answer built from backend-retrieved context, even with no LLM. If the
-    backend is unreachable, ``error`` is set and the answer reflects that.
-    """
-    initial: ResearchState = {
+def initial_state(question: str) -> ResearchState:
+    """Build the initial graph state for a fresh research run on ``question``."""
+    return {
         "question": question,
         "sub_queries": [],
         "sources": [],
@@ -151,8 +150,10 @@ async def run_research(question: str) -> dict[str, Any]:
         "loop_count": 0,
         "steps": [],
     }
-    final: ResearchState = await _GRAPH.ainvoke(initial)
 
+
+def _final_result(final: ResearchState) -> dict[str, Any]:
+    """Shape the terminal graph state into the public research-result payload."""
     critiques = final.get("critiques") or []
     return {
         "answer": final.get("answer", ""),
@@ -164,3 +165,25 @@ async def run_research(question: str) -> dict[str, Any]:
         "sub_queries": final.get("sub_queries") or [],
         "error": final.get("error"),
     }
+
+
+async def run_research(question: str) -> dict[str, Any]:
+    """Run the full multi-agent research workflow for ``question``.
+
+    Returns ``{answer, sources, critique, steps, loops, error}``. Always returns
+    a real answer built from backend-retrieved context, even with no LLM. If the
+    backend is unreachable, ``error`` is set and the answer reflects that.
+    """
+    final: ResearchState = await _GRAPH.ainvoke(initial_state(question))
+    return _final_result(final)
+
+
+async def astream_research_events(question: str) -> Any:
+    """Yield raw LangGraph ``astream_events`` (v2) for a fresh run on ``question``.
+
+    Thin passthrough kept here (rather than in the gateway) so the gateway
+    module doesn't need to know about ``_GRAPH`` or graph internals. Callers
+    typically post-process events with :mod:`mcp_rag.events`.
+    """
+    async for event in _GRAPH.astream_events(initial_state(question), version="v2"):
+        yield event

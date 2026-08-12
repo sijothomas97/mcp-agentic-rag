@@ -21,6 +21,21 @@ class Settings(BaseSettings):
     mcp_host: str = "0.0.0.0"
     mcp_port: int = 8001
 
+    # --- FastAPI SSE gateway transport (separate port/process from MCP) ---
+    gateway_host: str = "0.0.0.0"
+    gateway_port: int = 8002
+
+    # --- CORS (gateway is called from a browser UI on a different origin) ---
+    # Comma-separated list of allowed origins, e.g.
+    # "http://localhost:5173,https://my-ui.example.com". Defaults cover the
+    # Vite dev server and the `docker compose` frontend's default port.
+    cors_allow_origins: list[str] = ["http://localhost:5173", "http://localhost:4173"]
+
+    # --- Redis (durable job registry) ---
+    # When unset (None), the task registry falls back to an in-memory store.
+    # When set but unreachable at startup, it also falls back (never blocks boot).
+    redis_url: str | None = None
+
     # --- LLM (all optional; everything must work with none of these set) ---
     openai_api_key: str | None = None
     ollama_model: str = "llama3"

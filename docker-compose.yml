@@ -1,0 +1,92 @@
+services:
+  mcp-server:
+    build: .
+    image: mcp-agentic-rag:latest
+    ports:
+      - "${MCP_PORT:-8001}:8001"
+    environment:
+      # The RAG backend runs outside this compose stack (separate repo);
+      # host.docker.internal reaches a backend on the host machine.
+      RAG_BACKEND_URL: ${RAG_BACKEND_URL:-http://host.docker.internal:8000}
+      REDIS_URL: redis://redis:6379/0
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8001"
+      MAX_RESEARCH_LOOPS: ${MAX_RESEARCH_LOOPS:-2}
+      REQUEST_TIMEOUT: ${REQUEST_TIMEOUT:-30.0}
+      # Optional LLM providers; offline deterministic fallbacks otherwise.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  gateway:
+    build: .
+    image: mcp-agentic-rag:latest
+    command: ["python", "-m", "mcp_rag.gateway"]
+    ports:
+      - "${GATEWAY_PORT:-8002}:8002"
+    environment:
+      RAG_BACKEND_URL: ${RAG_BACKEND_URL:-http://host.docker.internal:8000}
+      REDIS_URL: redis://redis:6379/0
+      GATEWAY_HOST: 0.0.0.0
+      GATEWAY_PORT: "8002"
+      MAX_RESEARCH_LOOPS: ${MAX_RESEARCH_LOOPS:-2}
+      REQUEST_TIMEOUT: ${REQUEST_TIMEOUT:-30.0}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      # Browser origins allowed to call this gateway: the Vite dev server,
+      # the `frontend` container's published port, and any extra origin
+      # the caller supplies.
+      CORS_ALLOW_ORIGINS: ${CORS_ALLOW_ORIGINS:-["http://localhost:5173","http://localhost:4173","http://localhost:${FRONTEND_PORT:-8080}"]}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    # The image's built-in HEALTHCHECK probes the MCP server's :8001/mcp
+    # endpoint, which this service's process (mcp_rag.gateway, :8002) never
+    # serves — that would leave the container permanently "unhealthy" even
+    # though it's fine. Override with a probe of this service's own /health.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Baked into the JS bundle at build time; the browser (not this
+        # container) calls this URL directly, so it must be reachable from
+        # the host — use the gateway's published host port.
+        VITE_GATEWAY_URL: ${VITE_GATEWAY_URL:-http://localhost:${GATEWAY_PORT:-8002}}
+    image: mcp-agentic-rag-frontend:latest
+    ports:
+      - "${FRONTEND_PORT:-8080}:80"
+    depends_on:
+      - gateway
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  redis-data:
